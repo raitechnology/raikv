@@ -368,6 +368,15 @@ EvLogger::process( void ) noexcept
   this->off = this->len;
   this->pop( EV_PROCESS );
   this->log.ready();
+#if ! defined( _MSC_VER ) && ! defined( __MINGW32__ )
+  /* stdout and stderr are non-blocking pipes, and a full pipe makes stdio
+   * drop what is printed until the poll drains it, so flag that it happened */
+  FILE * fp = ( &this->out == &this->log.err ? stderr : stdout );
+  if ( ::ferror( fp ) ) {
+    ::clearerr( fp );
+    ::fprintf( fp, "logger: output was dropped while the poll loop was busy\n" );
+  }
+#endif
 }
 
 bool
@@ -528,7 +537,7 @@ LoggerContext::ready( void ) noexcept
     if ( n == (ssize_t) this->buf.count ) {
       this->buf.count = 0;
     }
-    else {
+    else if ( n > 0 ) {
       ::memmove( this->buf.ptr, &this->buf.ptr[ n ], this->buf.count - n );
       this->buf.count -= n;
     }
